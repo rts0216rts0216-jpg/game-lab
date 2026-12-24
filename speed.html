@@ -72,6 +72,12 @@ main.interlude #comboCounter,main:has(#overlay[style*="flex"]) #comboCounter{vis
  #comboCounter strong{font-size:21px}
  main.boss-live #stats{font-size:10px;padding:4px 5px}
 }
+#hand .card.seat-slide{z-index:var(--seat-z);animation:seatMove .38s ease-in-out;transform-origin:center}
+@keyframes seatMove{
+ 0%{transform:translate(var(--seat-x),var(--seat-y))}
+ 50%{transform:translate(calc(var(--seat-x) / 2),calc(var(--seat-y) / 2 + var(--seat-lift)))}
+ 100%{transform:translate(0,0)}
+}
 </style><main><header><h2>WONDERLAND</h2><button onclick="reset()">↻</button></header><header><span id="stats"></span><span id="deck" aria-hidden="true"></span><div id="comboCounter" role="status" aria-live="polite" aria-atomic="true"><span>COMBO</span><strong id="comboValue">0</strong></div></header><div id="field"><canvas id="c" width="960" height="440"></canvas><div id="overlay" role="dialog" aria-modal="true" aria-labelledby="ot" aria-describedby="od">
  <div class="resultPanel">
   <h2 id="ot"></h2>
@@ -82,7 +88,7 @@ main.interlude #comboCounter,main:has(#overlay[style*="flex"]) #comboCounter{vis
 </div></div><header><span id="health"></span><span id="msg"></span></header><div id="hp"><div id="bar"></div></div><div id="piles" style="display:none"><span id="speedinfo">共有場札</span><button class="pile" id="pile0" onclick="choosePile(0)"></button><button class="pile" id="pile1" onclick="choosePile(1)"></button><small>数字 ±1（K↔A）<br>左右選択：Q / E</small></div><div id="cast"><div id="castLabel"></div><div id="castTrack"><div id="castFill"></div></div></div><div id="perk" style="text-align:center;color:#f3d78d"></div><div id="hand"></div><div id="redraw" class="redraw-zone">↑ ⚔　　↔ 🂠🂠　　×2 🂠</div><button id="debugBoss" onclick="debugAdvance()" title="デバッグ：次の戦闘へ">BOSS ▶</button><button id="pauseGame" type="button" onclick="togglePause()" aria-label="一時停止" aria-pressed="false" title="一時停止（Esc / P）">Ⅱ</button><div id="pauseLayer" hidden><div class="pausePanel"><h2>PAUSE</h2><button type="button" id="resumeGame" onclick="togglePause()">再開 ▶</button></div></div></main><script>const GAP=.85, ENTRY=1.25, FINISH=2.15;
 const bossMoves=[
  [['突撃',3],['鉄壁',0,'shield']],
- [['お茶の大波',0,'flood'],['沸騰',0,'boil'],['おかわり',0,'heal']],
+ [['お茶の大波',0,'flood'],['お茶会の席替え',0,'seats']],
  [['女王の号令',0,'summon'],['女王の盾',0,'shield'],['王冠の光',0,'heal']],
  [['森の幻',0,'veil']],
  [['魂を吸う',2,'drain'],['魂の鎖',0,'chain']],
@@ -94,7 +100,7 @@ const bossMoves=[
 ];
 const bossLines=[
  ['突撃！ お前の時間を奪う！','盾を構えろ！ 一歩も通すな！'],
- ['お手元に、たっぷり注ぐよ！','叩くと、次の札にお茶が跳ねるよ！','おかわりで元気を取り戻そう！'],
+ ['お手元に、たっぷり注ぐよ！','さあ、ひとつ右の席へ！'],
  ['トランプ兵、出番よ！','盾を掲げよ！ 私を守るのだ！','王冠よ、私の力を戻しなさい。'],
  ['当てるまで、何度でも隠すぞ！'],
  ['お前の時間で、私が蘇る…','同じ札を狙えば、時をもらうぞ。'],
@@ -171,6 +177,7 @@ function drawStones(){
 function bossTick(){
  const b=duel,core=en[0].core;
  if(b.volley||b.stones?.length)advanceStones(b);
+ if(b.seatPending&&!sweep)changeSeats(b);
  if(b.cast){
   if(t<b.cast.end)return;
   const {move:[name,cost,type],slot}=b.cast;
@@ -200,7 +207,11 @@ function bossTick(){
    const amount=Math.min(type==='heal'?3:2,core.max-core.hp);core.hp+=amount;
    label=amount?'♥ +'+amount:cost?'−'+cost+'秒':'満タン';
   }
-  if(type==='boil'){b.boil=t+4;label='沸騰！'}
+  if(type==='seats'){
+   if(sweep)b.seatPending=true;
+   else changeSeats(b);
+   return;
+  }
   if(type==='tether'&&!b.tether){
    b.tether={card:pickLine(hand),slot:pickLine(en).slot,at:t};
    const v=en[b.tether.slot];
@@ -304,7 +315,15 @@ function drawTether(){
 function bossHitEffect(e,i){
  const b=duel;
  if(!e.boss||!b||phase!=='live')return;
- if(b.boil>t)spillTea(e,1,hand[i]);
+ if(b.cups){
+  const cup=b.cups,overflow=cup.slot===e.slot;
+  cup.slot=overflow?null:e.slot;cup.at=t;
+  if(overflow){
+   cup.splash={slot:e.slot,at:t};
+   spillTea(e);
+   say(e,'ほら、あふれた！',1.1,2);
+  }else say(e,'もう一杯であふれるよ！',1.2,1);
+ }
  if(b.chain>t){
   if(b.lastSlot===e.slot){
    timePenalty(2);
@@ -388,14 +407,64 @@ function drawProof(){
  }
  g.restore();
 }
+function changeSeats(b){
+ b.seatPending=false;
+ cancelDrag();
+ const row=$('#hand');
+ const old=Array.from(row.children,el=>el.getBoundingClientRect());
+ hand.unshift(hand.pop());
+ renderHand();
+ if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ for(let i=0;i<hand.length;i++){
+  const el=row.children[i],from=old[(i+hand.length-1)%hand.length];
+  if(!el||!from)continue;
+  const to=el.getBoundingClientRect();
+  el.style.setProperty('--seat-x',from.left-to.left+'px');
+  el.style.setProperty('--seat-y',from.top-to.top+'px');
+  el.style.setProperty('--seat-lift',i===0?'-65%':'0px');
+  el.style.setProperty('--seat-z',i===0?'3':'1');
+  el.classList.add('seat-slide');
+ }
+}
+function drawCup(slot,x,y){
+ const cup=duel.cups,full=cup.slot===slot;
+ const splash=cup.splash?.slot===slot?t-cup.splash.at:1;
+ const u=clamp01((t-cup.at)/.17),level=full?u:0;
+ g.save();g.translate(x,y);
+ if(splash<.35)g.rotate((slot===0?-.22:.22)*Math.sin(splash*Math.PI/.35));
+ g.shadowColor='#1a1027';g.shadowBlur=6;g.lineWidth=2.5;
+ g.fillStyle='#f0d7aa';g.strokeStyle='#bb8448';
+ g.beginPath();g.ellipse(0,18,35,6,0,0,7);g.fill();g.stroke();
+ g.shadowBlur=0;g.beginPath();g.ellipse(26,0,9,8,0,0,7);g.strokeStyle='#f4d49a';g.lineWidth=5;g.stroke();
+ g.beginPath();g.moveTo(-25,-10);g.bezierCurveTo(-24,22,24,22,25,-10);g.closePath();
+ g.fillStyle='#fff3d9';g.fill();g.lineWidth=2.5;g.strokeStyle='#d79b52';g.stroke();
+ g.save();g.clip();g.fillStyle='#a94320';
+ const surface=13-23*level;
+ g.fillRect(-26,surface,52,30);g.fillStyle='#ffd28e';g.fillRect(-26,surface,52,2);g.restore();
+ g.fillStyle=full?'#e69138':'#6c4e44';g.strokeStyle=full?'#ffec97':'#f2d39b';
+ g.beginPath();g.ellipse(0,-10,25,6,0,0,7);g.fill();g.stroke();
+ if(full){
+  g.fillStyle='#fff3ba';g.font='bold 18px Georgia';g.textAlign='center';g.fillText('!',0,9);
+  g.shadowBlur=8;g.shadowColor='#ffa737';g.strokeStyle='#ffd177';g.lineWidth=2;
+  g.beginPath();g.ellipse(0,-10,26,7,0,0,7);g.stroke();
+ }
+ if(splash<.5){
+  g.globalAlpha=1-splash*2;g.fillStyle='#f5ad4e';
+  for(let i=0;i<9;i++){
+   g.beginPath();g.ellipse((i-4)*(5+17*splash),-10-(40+i%3*22)*splash+290*splash*splash,3,5,.15*i,0,7);g.fill();
+  }
+ }
+ g.restore();
+}
 function drawBossMark(v,x,y){
+ if(duel?.cups)drawCup(v.slot,x,y+72);
  if(!(duel?.chain>t&&duel.lastSlot===v.slot))return;
  g.save();g.strokeStyle='#d49aff';g.lineWidth=4;g.shadowColor=g.strokeStyle;g.shadowBlur=10;
  g.strokeRect(x-36,y-47,72,94);
  g.fillStyle='#e3bdff';g.font='bold 22px system-ui';g.fillText('⛓',x,y+68);
  g.restore()
 }
-function beginVictory(){clearEvidence();clearStones();duel.tether=null;duel.current=null;duel.incoming=null;duel.veil=false;duel.peekAt=null;
+function beginVictory(){clearEvidence();clearStones();duel.cups=null;duel.seatPending=false;duel.tether=null;duel.current=null;duel.incoming=null;duel.veil=false;duel.peekAt=null;
  if(en.some(e=>e.summoned)){
   en=en.filter(e=>e.boss);retirePile(2);piles.length=owners.length=2;
  }
@@ -452,7 +521,6 @@ function bossOverlay(){
  else if(b.shield>t)s='防御中  ・  ダメージ −1';
  else if(b.haste>t)s='早送り  ・  時間の減り ×2';
  else if(b.sealEnd>t)s='場札を封印中';
- else if(b.boil>t)s='沸騰中  ・  攻撃で引く札が濡れる';
  else if(b.veil)s='当てれば表に戻る';
  else if(b.chain>t)s='魂の鎖  ・  同じ場所に連続で −2秒';
  if(s)bossBanner(s,274,b.chain>t?'#e7c4ff':'#cfddff',18)
@@ -574,7 +642,7 @@ function showEnding(result){clearStones();
 }
 function debugAdvance(){if(paused||done||manualPaused)return;rareFarewell=null;cancelDrag();cancelSweep();enemyClock=displayTime=CAP;timeGlow=.5;penaltyGlow=0;fx=[];for(let a of hand)delete a.wetUntil;if(phase==='entry'){phase='live';duel.next=t+2.4;syncInterlude()}else if(phase==='travel'){finishTravel(true)}else if(bossMode){bossDefeated();if(travelPlan)finishTravel()}else{rareMissed+=Math.max(0,2-rareIndex);beginTravel('boss');finishTravel(true)}showPiles();renderHand();updateDebugLabel()}
 function updateDebugLabel(){let b=$('#debugBoss'),label=['travel','entry','victory'].includes(phase)?'SKIP ▶':bossMode?(floorOf(stage)===3?'CLEAR ▶':'NEXT ▶'):'BOSS ▶';if(b.textContent!==label)b.textContent=label;b.disabled=paused||done||manualPaused;$('#pauseGame').disabled=paused||done}
-function startBoss(animate=false){clearStones();duel={turn:0,next:t+2.4,cast:null};speeches.clear();cancelSweep();phase='live';travelPlan=null;bossMode=true;clearSugarPiles();en=[];let hp=stageHP[stage],core={hp,max:hp},special=[2,6,7,8,9].includes(stage);retirePile(2);piles.length=owners.length=2;for(let slot=0;slot<2;slot++){let e={slot,x:(special?[350,610]:[275,685])[slot],y:215,boss:true,core};Object.defineProperties(e,{hp:{get:()=>core.hp,set:v=>core.hp=v},max:{get:()=>core.max}});en.push(e);replacePile(slot,draw(true),'敵の札')}say(en[0],['ここは通さぬ！','お茶会は終わらない！','この国の女王は私だ！','わしの森へ、ようこそ。','静かな場所を乱すのか。','秘密の花園へようこそ。','これより裁判を始める！','君は元の世界に帰れるかな？','煙突からお邪魔するぞ！','さあ、池を渡ってみな！'][stage],1.9,2);selected=0;bossShift=1;if(animate){phase='entry';phaseLeft=ENTRY}syncInterlude()}
+function startBoss(animate=false){clearStones();duel={turn:0,next:t+2.4,cast:null,cups:stage===1?{slot:null,at:t}:null};speeches.clear();cancelSweep();phase='live';travelPlan=null;bossMode=true;clearSugarPiles();en=[];let hp=stageHP[stage],core={hp,max:hp},special=[2,6,7,8,9].includes(stage);retirePile(2);piles.length=owners.length=2;for(let slot=0;slot<2;slot++){let e={slot,x:(special?[350,610]:[275,685])[slot],y:215,boss:true,core};Object.defineProperties(e,{hp:{get:()=>core.hp,set:v=>core.hp=v},max:{get:()=>core.max}});en.push(e);replacePile(slot,draw(true),'敵の札')}say(en[0],['ここは通さぬ！','同じカップに二度注ぐと、あふれるよ！','この国の女王は私だ！','わしの森へ、ようこそ。','静かな場所を乱すのか。','秘密の花園へようこそ。','これより裁判を始める！','君は元の世界に帰れるかな？','煙突からお邪魔するぞ！','さあ、池を渡ってみな！'][stage],1.9,2);selected=0;bossShift=1;if(animate){phase='entry';phaseLeft=ENTRY}syncInterlude()}
 const enemyRoster=[['soldier','soldier','rose','flamingo'],['soldier','teapot','dormouse','sugar','sugar'],['mirror','guard','knight','shadow','knight','soldier'],['rose','shadow','flamingo','soldier'],['shadow','mirror','rose','soldier'],['rose','flamingo','shadow','soldier'],['mirror','knight','soldier','shadow'],['knight','shadow','mirror','soldier'],['soldier','dormouse','rose','dormouse'],['flamingo','mirror','shadow','soldier']];
 const enemyMeta={mirror:{hp:3,initial:5,interval:9},guard:{hp:3,interval:8},rose:{hp:2,interval:7,art:0,h:190,rule:'♥ +1'},flamingo:{hp:2,interval:10,art:1,h:205,rule:'⏱ −2s'},dormouse:{hp:1,initial:1.3,interval:4.5,art:0,atlas:'tea_minions.png',h:170,rule:'⚡'},sugar:{hp:2,art:3,h:182,rule:'1ダメージで2体に分裂'},sugarlet:{hp:1,art:1,atlas:'tea_minions.png',h:105,rule:''},knight:{hp:3,interval:7,art:4,asset:'chess_mage.png',h:205,rule:'✦'},shadow:{hp:3,interval:8,art:5,h:182,rule:'⏱ −1s'}};
 function enemyKind(slot){return [['soldier','rose'],['teapot','dormouse'],['knight','guard'],['rose','shadow'],['shadow','mirror'],['rose','flamingo'],['knight','mirror'],['knight','shadow'],['dormouse','soldier'],['flamingo','soldier']][stage][slot]}
