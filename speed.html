@@ -117,7 +117,7 @@ function summonSoldier(){
  en.push(e);
  effect(e.x,e.y-90,84,'#ffaf8d');
 }
-const THROW_INTERVAL=.38,STONE_FLIGHT=.52;
+const THROW_INTERVAL=.95,STONE_FLIGHT=.52;
 function clearStones(){
  if(!duel)return;
  for(const stone of duel.stones??[])stone.el.remove();
@@ -125,7 +125,8 @@ function clearStones(){
 }
 function advanceStones(b){
  const volley=b.volley;
- if(volley&&t>=volley.at+volley.count*THROW_INTERVAL){
+ if(volley&&!b.stones?.length&&t>=volley.nextThrow){
+  volley.nextThrow=t+THROW_INTERVAL;
   const choices=hand.map((a,i)=>({a,i})).filter(({a,i})=>!volley.used.has(i)&&exchangeable(a)&&!sweep?.cards.has(a));
   const target=pickLine(choices);
   if(target){
@@ -188,7 +189,7 @@ function bossTick(){
    clearEvidence();timePenalty(2);label='未提出  −2秒';renderHand();
   }
   if(type==='pebble'){
-   b.volley={at:t,count:0,used:new Set()};advanceStones(b);return;
+   b.volley={nextThrow:t,count:0,used:new Set()};advanceStones(b);return;
   }
   if(type==='current'){
    b.current={slot,at:t,card:piles[slot]};
