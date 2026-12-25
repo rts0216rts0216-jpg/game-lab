@@ -49,10 +49,6 @@ main:has(#overlay[style*="flex"]) :is(#pauseGame,#debugBoss){visibility:hidden}
  #overlay #od{font-size:12px}
  #overlay #choices button{min-height:32px;padding:4px 28px}
 }
- .thrown-stone{position:fixed;z-index:22;pointer-events:none;width:clamp(18px,4vw,30px);aspect-ratio:1;border:2px solid #ede0c2;box-shadow:0 0 9px #ffe0acaa,0 4px 6px #19131f99;background:linear-gradient(136deg,#e9d9c5 12%,#907c79 40%,#362e40 76%);clip-path:polygon(13% 12%,58% 0,98% 32%,91% 80%,52% 100%,7% 73%,0 48%)}
-.thrown-stone::after{content:'';position:absolute;inset:24% 21% 42% 13%;background:#ffecce88;clip-path:polygon(0 65%,56% 4%,100% 84%,34% 55%)}
-#hand .card.stone-flip{animation:flipToFront .26s linear both;pointer-events:none}
-#hand .card.stone-flip .flip-back{animation:hideCardBack .26s steps(1,end) both}
 #comboCounter{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 main>header:nth-child(2){top:max(8px,env(safe-area-inset-top));right:0;left:max(12px,env(safe-area-inset-left))}
 @media(max-width:500px){
@@ -117,7 +113,7 @@ const bossLines=[
  ['茨よ、あの子の時を削れ！','茨よ、その札を結びなさい！','さあ、もう一度咲きましょう。'],
  ['中央に同じ数字の札を出せ！','証拠がなければ、時をもらう！'],
  ['ほら、時計が倍速で回るよ！','その札、ちょっとお預けね。','鐘が鳴ったら、時間をもらうよ！'],
- ['石が当たると、札が変わるぞ！'],
+ ['石の札に、手札を当ててみろ！'],
  ['流される前に当ててごらん！']
 ];
 let duel=null;
@@ -133,56 +129,85 @@ function summonSoldier(){
  initTimeline(e);en.push(e);
  effect(e.x,e.y-90,84,'#ffaf8d');
 }
-const THROW_INTERVAL=.95,STONE_FLIGHT=.52;
+const THROW_INTERVAL=2.2,STONE_FLIGHT=1.7,STONE_SLOT=2;
+function flyingStone(){
+ return bossMode&&stage===8?duel?.stones?.[0]:null;
+}
 function clearStones(){
  if(!duel)return;
- for(const stone of duel.stones??[])stone.el.remove();
  duel.stones=[];duel.volley=null;
+ if(selected===STONE_SLOT&&stage===8)selected=0;
+}
+function stonePosition(s){
+ const u=clamp01((t-s.at)/STONE_FLIGHT);
+ return {x:480,y:105+155*u**1.45,scale:.84+.19*u,u};
+}
+function launchStone(b){
+ // Offer a playable card on launch without changing the player's hand or either field.
+ const choices=hand.filter(a=>a&&!sweep?.cards.has(a));
+ const a=pickLine(choices.length?choices:hand);
+ const n=a?(a.n-1+pickLine([-1,0,1])+13)%13+1:1;
+ b.stones=[{at:t,card:{n,s:pickLine(['♥','♦'])}}];
+}
+function finishStone(b){
+ b.stones=[];
+ if(selected===STONE_SLOT)selected=0;
+ if(!b.volley){b.busyUntil=t;b.normalAt=t+1.35}
 }
 function advanceStones(b){
+ const stone=b.stones?.[0];
+ if(stone&&t-stone.at>=STONE_FLIGHT){
+  if(drag?.side===STONE_SLOT)cancelDrag();
+  finishStone(b);
+  timePenalty(ATTACK_LOSS);
+  fx.push({x:480,y:257,text:lossLabel(ATTACK_LOSS),critical:true,life:.85,color:'#ff8b79'});
+  effect(480,268,64,'#ff9272');
+ }
  const volley=b.volley;
- if(volley&&!b.stones?.length&&t>=volley.nextThrow){
+ if(volley&&!b.stones?.length&&t>=volley.nextThrow&&enemyClock>0){
+  launchStone(b);
   volley.nextThrow=t+THROW_INTERVAL;
-  const choices=hand.map((a,i)=>({a,i})).filter(({a,i})=>!volley.used.has(i)&&exchangeable(a)&&!sweep?.cards.has(a));
-  const target=pickLine(choices);
-  if(target){
-   const el=document.createElement('i');
-   el.className='thrown-stone';el.setAttribute?.('aria-hidden','true');
-   document.body.append(el);
-   (b.stones??=[]).push({el,at:t,card:target.a,index:target.i});
-   volley.used.add(target.i);
-  }
   if(++volley.count>=3)b.volley=null;
  }
- if(!b.stones?.length)return;
- b.stones=b.stones.filter(stone=>{
-  if(t<stone.at+STONE_FLIGHT)return true;
-  stone.el.remove();
-  const i=hand.indexOf(stone.card);
-  if(i<0||!exchangeable(hand[i])||sweep?.cards.has(hand[i]))return false;
-  if(drag?.card===stone.card)cancelDrag();
-  const fresh=draw();
-  if(fresh.n===stone.card.n){
-   const j=deck.findIndex(a=>a.n!==stone.card.n);
-   if(j>=0){deck.push(fresh);hand[i]=prepareDraw(deck.splice(j,1)[0],false)}
-   else hand[i]=fresh;
-  }else hand[i]=fresh;
-  discard.push(stone.card);
-  renderHand();$('#hand').children[i]?.classList.add('stone-flip');
-  return false;
- });
+}
+function interceptStone(i,stone,origin){
+ const a=hand[i],pos=stonePosition(stone);
+ if(!match(a,stone.card)){
+  runStats.mistakes++;setCombo(0);timePenalty(2);rabbitMistake();buzz();
+  fx.push({x:pos.x,y:pos.y-51,text:lossLabel(2),critical:true,life:.8,color:'#ff626d'});
+  const el=$('#hand').children[i];el.classList.remove('invalid');void el.offsetWidth;el.classList.add('invalid');
+  return;
+ }
+ animateCard(i,STONE_SLOT,origin);
+ finishStone(duel);
+ discard.push(a);hand[i]=draw();registerPlay();
+ effect(pos.x,pos.y,66,'#ffe5a4');
+ for(let k=0;k<12;k++)fx.push({x:pos.x,y:pos.y,kind:9,angle:k*2.399,life:.55,color:k%2?'#f5d38a':'#b8afa1'});
+ fx.push({x:pos.x,y:pos.y-22,text:'迎撃！',critical:true,life:.7,color:'#ffea9c'});
+ renderHand();$('#hand').children[i]?.classList.add('fresh');
 }
 function drawStones(){
- if(!duel?.stones?.length)return;
- const rect=c.getBoundingClientRect(),x=rect.left+rect.width*.5,y=rect.top+rect.height*.32;
- for(const s of duel.stones){
-  const r=$('#hand').children[s.index]?.getBoundingClientRect();
-  if(!r)continue;
-  const u=clamp01((t-s.at)/STONE_FLIGHT),arc=Math.sin(Math.PI*u);
-  const px=x+(r.left+r.width/2-x)*u,py=y+(r.top+r.height/2-y)*u-arc*rect.height*.13;
-  s.el.style.left=px+'px';s.el.style.top=py+'px';
-  s.el.style.transform='translate(-50%,-50%) rotate('+u*420+'deg) scale('+(.6+u*.55)+')';
- }
+ const s=flyingStone();if(!s)return;
+ const {x,y,u,scale}=stonePosition(s);
+ const aimed=drag?drag.attack&&drag.side===STONE_SLOT:selected===STONE_SLOT;
+ const valid=aimed&&(!drag||match(drag.card,s.card));
+ const rim=aimed?(valid?'#87ffdc':'#ff8177'):u>.76?'#ff8467':'#ffdf97';
+ g.save();g.translate(x,y);g.scale(scale,scale);
+ g.shadowColor='#211422';g.shadowBlur=8;g.shadowOffsetY=4;
+ g.fillStyle='#433646';g.strokeStyle=rim;g.lineWidth=3;
+ g.beginPath();g.arc(0,0,50,0,Math.PI*2);g.fill();g.stroke();g.shadowBlur=0;g.shadowOffsetY=0;
+ g.save();g.rotate(u*1.9);
+ poly([[-46,5],[-37,-28],[-12,-44],[18,-44],[41,-23],[46,11],[30,36],[-8,45],[-34,32]],'#948277');
+ poly([[-46,5],[-37,-28],[-12,-44],[18,-44],[1,-16],[-29,7]],'#d8c7af');
+ poly([[41,-23],[46,11],[30,36],[-8,45],[-34,32],[3,5]],'#68575b');
+ g.restore();
+ g.strokeStyle=rim;g.lineWidth=aimed?5:3;g.beginPath();g.arc(0,0,54,-Math.PI/2,-Math.PI/2+2*Math.PI*(1-u));g.stroke();
+ g.fillStyle='#fff3d9';g.strokeStyle='#7c5032';g.lineWidth=2;
+ g.beginPath();g.roundRect(-26,-35,52,70,6);g.fill();g.stroke();
+ g.textAlign='center';g.textBaseline='middle';g.fillStyle='#a52e3d';
+ g.font='bold 30px Georgia';g.fillText(rank(s.card.n),0,-11,45);
+ g.font='bold 24px Georgia';g.fillText(s.card.s,0,15);
+ g.restore();
 }
 const PAINT_TIME=2,PAINT_LINE='白い薔薇なんて、女王様に見つかったら大変だ！';
 function paintRed(card){
@@ -233,7 +258,7 @@ function bossNormalTick(b){
 function bossTick(){
  const b=duel,core=en[0].core;
  if(stage===0&&gardenWork(b))return;
- if(b.volley||b.stones?.length){advanceStones(b);if(!b.volley&&!b.stones?.length)b.normalAt=t+1.35;return}
+ if(b.volley||b.stones?.length){advanceStones(b);return}
  if(b.seatPending&&!sweep){changeSeats(b);b.normalAt=t+1.35;return}
  if(b.cast){
   if(t<b.cast.end)return;
@@ -257,7 +282,7 @@ function bossTick(){
    clearEvidence();timePenalty(ATTACK_LOSS);label='未提出  '+lossLabel(ATTACK_LOSS,'秒');renderHand();
   }
   if(type==='pebble'){
-   b.volley={nextThrow:t,count:0,used:new Set()};advanceStones(b);return;
+   b.volley={nextThrow:t,count:0};advanceStones(b);return;
   }
   if(type==='current'){
    b.current={slot,at:t,card:piles[slot]};
@@ -827,7 +852,11 @@ if(bound!==null){
  if(target!==null&&target!==bound){highlightThorns();return}
  target=bound;
 }
-let chosen=en.find(e=>e.slot===(target===null?selected:target)&&targetable(e));if(sealedSlot(chosen)&&target!==null){fx.push({x:chosen.x,y:chosen.y-60,text:'封印中',life:.6,color:'#ded0ff'});return}let j=target!==null?(en.some(e=>e.slot===target&&validAttack(a,e))?target:-1):en.some(e=>e.slot===selected&&validAttack(a,e))?selected:piles.findIndex((v,j)=>en.some(e=>e.slot===j&&validAttack(a,e)));if(bossMode&&duel?.veil&&(target===null||chosen?.boss)){
+const stone=flyingStone();
+ if(stone&&(target===STONE_SLOT||(target===null&&(selected===STONE_SLOT||match(a,stone.card))))){
+  interceptStone(i,stone,origin);return;
+ }
+ let chosen=en.find(e=>e.slot===(target===null?selected:target)&&targetable(e));if(sealedSlot(chosen)&&target!==null){fx.push({x:chosen.x,y:chosen.y-60,text:'封印中',life:.6,color:'#ded0ff'});return}let j=target!==null?(en.some(e=>e.slot===target&&validAttack(a,e))?target:-1):en.some(e=>e.slot===selected&&validAttack(a,e))?selected:piles.findIndex((v,j)=>en.some(e=>e.slot===j&&validAttack(a,e)));if(bossMode&&duel?.veil&&(target===null||chosen?.boss)){
  if(j<0){
   // A quick retry extends an open glimpse instead of flashing the back again.
   duel.peekAt=t-(veilFace(duel).back?0:PEEK_FLIP);
@@ -989,7 +1018,13 @@ function blockGuard(i,e,origin){
  fx.push({x:e.x+(e.slot===0?88:-88),y:e.y-79-dir*56,kind:15,life:.42,color:'#ffb6a0'});notice='GUARD';noticeT=.6;
  showPiles();renderHand();$('#hand').children[i]?.classList.add('fresh')
 }
-function animateCard(i,j,origin,returning=false){let el=$('#hand').children[i],r=origin||el.getBoundingClientRect(),f=(()=>{let b=c.getBoundingClientRect(),e=en.find(e=>e.slot===j);const motion=e.boss?flowOffset(j):null;return {left:b.left+(e.x+(e.kind==="guard"?(e.slot===0?88:-88):0)+(motion?.x??0))/W*b.width,top:b.top+(e.y+(motion?.y??0)-(e.boss||e.proof?25:e.kind==='guard'?79:e.kind==='sugarlet'?56:e.summoned?73:110))/H*b.height,width:0,height:0}})(),d=$('#deck').getBoundingClientRect(),clone=el.cloneNode(true);clone.classList.add('flight');clone.style.cssText+=`;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;document.body.append(clone);let x=f.left+f.width*.5-r.left-r.width/2,y=f.top+f.height*.5-r.top-r.height/2;if(returning){
+function animateCard(i,j,origin,returning=false){let el=$('#hand').children[i],r=origin||el.getBoundingClientRect(),f=(()=>{let b=c.getBoundingClientRect(),e=en.find(e=>e.slot===j);
+ const stone=flyingStone();
+ if(j===STONE_SLOT&&stone){
+  const pos=stonePosition(stone);
+  return {left:b.left+pos.x/W*b.width,top:b.top+pos.y/H*b.height,width:0,height:0};
+ }
+ const motion=e.boss?flowOffset(j):null;return {left:b.left+(e.x+(e.kind==="guard"?(e.slot===0?88:-88):0)+(motion?.x??0))/W*b.width,top:b.top+(e.y+(motion?.y??0)-(e.boss||e.proof?25:e.kind==='guard'?79:e.kind==='sugarlet'?56:e.summoned?73:110))/H*b.height,width:0,height:0}})(),d=$('#deck').getBoundingClientRect(),clone=el.cloneNode(true);clone.classList.add('flight');clone.style.cssText+=`;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;document.body.append(clone);let x=f.left+f.width*.5-r.left-r.width/2,y=f.top+f.height*.5-r.top-r.height/2;if(returning){
  let dest=el.getBoundingClientRect(),rx=dest.left+dest.width/2-r.left-r.width/2,ry=dest.top+dest.height/2-r.top-r.height/2;
  let bounce=clone.animate([{transform:'translate(0,0)'},{transform:'translate('+x+'px,'+y+'px) scale(.78)',offset:.48},{transform:'translate('+rx+'px,'+ry+'px)'}],{duration:300,easing:'ease-out'});
  bounce.onfinish=()=>clone.remove();return
@@ -1079,9 +1114,19 @@ function advanceSweep(){if(!sweep||t<sweep.until)return;if(sweep.phase==='out'){
 function isHorizontalSwipe(dx,dy,w){
  return Math.abs(dx)>=Math.max(12,w*.22)&&Math.abs(dy)<=Math.abs(dx)*.60;
 }
-function aimSlot(x){let targets=en.filter(e=>e.departAt===undefined);return targets.reduce((best,e)=>!best||Math.abs(e.x-x)<Math.abs(best.x-x)?e:best,null)?.slot??selected}function moveDrag(ev){if(!drag||ev.pointerId!==drag.id)return;let dx=ev.clientX-drag.startX,dy=ev.clientY-drag.startY,b=c.getBoundingClientRect(),ox=drag.cx,oy=drag.cy;drag.attack=-dy>=Math.max(18,drag.h*.22)&&-dy>Math.abs(dx)*.48;drag.exchange=!drag.attack&&isHorizontalSwipe(dx,dy,drag.w);for(let i=0;i<$('#hand').children.length;i++)$('#hand').children[i].classList.toggle('exchange-preview',drag.exchange&&exchangeable(hand[i]));let ty=b.top+b.height*(bossMode?.32:.34),px=ox+dx*(ty-oy)/Math.min(-1,dy);drag.side=aimSlot((px-b.left)/b.width*W);const bound=tetherTarget(drag.card);
+function aimSlot(x){if(flyingStone()&&Math.abs(x-480)<=68)return STONE_SLOT;let targets=en.filter(e=>e.departAt===undefined);return targets.reduce((best,e)=>!best||Math.abs(e.x-x)<Math.abs(best.x-x)?e:best,null)?.slot??selected}function moveDrag(ev){if(!drag||ev.pointerId!==drag.id)return;let dx=ev.clientX-drag.startX,dy=ev.clientY-drag.startY,b=c.getBoundingClientRect(),ox=drag.cx,oy=drag.cy;drag.attack=-dy>=Math.max(18,drag.h*.22)&&-dy>Math.abs(dx)*.48;drag.exchange=!drag.attack&&isHorizontalSwipe(dx,dy,drag.w);for(let i=0;i<$('#hand').children.length;i++)$('#hand').children[i].classList.toggle('exchange-preview',drag.exchange&&exchangeable(hand[i]));let ty=b.top+b.height*(bossMode?.32:.34),px=ox+dx*(ty-oy)/Math.min(-1,dy);drag.side=aimSlot((px-b.left)/b.width*W);
+ const stone=flyingStone();
+ if(stone&&drag.attack){
+  const pos=stonePosition(stone),targetY=b.top+b.height*pos.y/H;
+  const endX=(ev.clientX-b.left)/b.width*W,endY=(ev.clientY-b.top)/b.height*H;
+  if(Math.hypot(endX-pos.x,endY-pos.y)<=64||Math.abs(endX-pos.x)<68&&endY<pos.y+52)drag.side=STONE_SLOT;
+  if(drag.side===STONE_SLOT)ty=targetY;
+ }
+ const bound=tetherTarget(drag.card);
  
- let line=document.querySelector('#aimLine');if(!line){line=document.createElement('div');line.id='aimLine';document.body.append(line)}line.style.display=drag.attack&&bound===null?'block':'none';if(drag.attack&&bound===null){let len=Math.max(0,(ty-oy)/dy)*Math.hypot(dx,dy);Object.assign(line.style,{left:ox+'px',top:oy+'px',width:len+'px',transform:'rotate('+Math.atan2(dy,dx)+'rad)'})}drag.ghost.style.left=(ev.clientX-drag.w/2)+'px';drag.ghost.style.top=(ev.clientY-drag.h/2)+'px';}
+ let line=document.querySelector('#aimLine');if(!line){line=document.createElement('div');line.id='aimLine';document.body.append(line)}line.style.display=drag.attack&&bound===null?'block':'none';if(drag.attack&&bound===null){
+ if(stone&&drag.side===STONE_SLOT){dx=b.left+b.width*.5-ox;dy=ty-oy}
+ let len=dy?Math.max(0,(ty-oy)/dy)*Math.hypot(dx,dy):0;Object.assign(line.style,{left:ox+'px',top:oy+'px',width:len+'px',transform:'rotate('+Math.atan2(dy,dx)+'rad)'})}drag.ghost.style.left=(ev.clientX-drag.w/2)+'px';drag.ghost.style.top=(ev.clientY-drag.h/2)+'px';}
 $('#hand').addEventListener('pointerdown',ev=>{let el=ev.target.closest('.card');if(!el||drag||sweep||paused||manualPaused||done||phase!=='live'||!en.length||ev.button!==0)return;ev.preventDefault();let r=el.getBoundingClientRect(),ghost=el.cloneNode(true);ghost.classList.add('drag-ghost');ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';document.body.append(ghost);drag={id:ev.pointerId,i:+el.dataset.index,card:hand[+el.dataset.index],el,ghost,w:r.width,h:r.height,side:selected,attack:false,cx:r.left+r.width/2,cy:r.top+r.height/2,startY:ev.clientY,startX:ev.clientX,exchange:false};el.classList.add('drag-source');el.setPointerCapture(ev.pointerId);moveDrag(ev);});
 addEventListener('pointermove',moveDrag);addEventListener('pointerup',ev=>{if(!drag||ev.pointerId!==drag.id)return;moveDrag(ev);let {i,card,side,ghost,startY,startX,attack,exchange}=drag,r=ghost.getBoundingClientRect(),dx=ev.clientX-startX,dy=ev.clientY-startY;cancelDrag();if(hand[i]!==card)return;if(Math.hypot(dx,dy)<12){redraw();return}if(attack){play(i,side,r);return}if(exchange)beginExchange(Math.sign(dx));});addEventListener('pointercancel',cancelDrag);addEventListener('blur',cancelDrag);
 reset();if(typeof location!=='undefined'&&new URLSearchParams(location.search).has('enemyTest')){stage=Math.max(0,Math.min(2,(Number(new URLSearchParams(location.search).get('enemyTest'))||1)-1));routeHistory=[stage];stageStart=t;en=[];encounter();for(let e of en){e.kind=[['rose','flamingo'],['dormouse','sugar'],['knight','shadow']][stage][e.slot];e.hp=e.max=enemyMeta[e.kind].hp;initTimeline(e)}speeches.clear()}if(typeof location!=='undefined'&&new URLSearchParams(location.search).has('teaTest')){stage=1;routeHistory=[stage];stageStart=t;en=[];encounter();spillTea(en.find(e=>e.kind==='teapot'))}function loop(now){let dt=Math.min(.05,(now-(last||now))/1000);last=now;if(!paused&&!manualPaused&&!done)update(dt);if(!manualPaused)render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
