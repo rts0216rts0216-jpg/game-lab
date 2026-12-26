@@ -820,7 +820,9 @@ function registerPlay(){
  
 }
 function setCombo(count){
- comboTime=count?COMBO_WINDOW:0;
+ // Start a fixed window only on the first successful play.
+ if(!count)comboTime=0;
+ else if(!combo)comboTime=COMBO_WINDOW;
  combo=count;best=Math.max(best,count);
  const number=$('#comboValue');
  number.textContent=String(count);
@@ -1295,6 +1297,7 @@ function layoutHand(){
 }
 if(typeof ResizeObserver==='function')new ResizeObserver(layoutHand).observe(c);
 </script><script>(()=>{const fit=()=>document.documentElement.style.setProperty('--visible-height',Math.floor(window.visualViewport?.height||window.innerHeight)+'px');fit();window.addEventListener('resize',fit);window.visualViewport?.addEventListener('resize',fit);window.addEventListener('pageshow',fit);})();</script></html>
+
 
 
 
