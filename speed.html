@@ -803,6 +803,20 @@ function draw(enemy=false){
  if(card){delete card.wetUntil;delete card.tier;}
  return card;
 }
+// A reinforcement takes the finishing rank, not the player's physical card.
+function reinforcementCard(rank){
+ if(!rank)return draw(true);
+ refillDeck(true);
+ for(const pool of [enemyDeck,enemyDiscard]){
+  const idx=pool.findIndex(c=>c.n===rank);
+  if(idx>=0)return pool.splice(idx,1)[0];
+ }
+ // Both red copies can be in use (other lane and butterfly).
+ const card=draw(true);
+ card.originalRank=card.n;
+ card.n=rank;
+ return card;
+}
 function discardPlayer(card){
  delete card.wetUntil;
  discard.push(card);
@@ -891,6 +905,7 @@ function retirePile(j){
  const card=piles[j];
  if(!card)return;
  if(card.paintedSuit){card.s=card.paintedSuit;delete card.paintedSuit;}
+ if(card.originalRank){card.n=card.originalRank;delete card.originalRank;}
  if(owners[j]==='自分の札')discardPlayer(card);
  else enemyDiscard.push(card);
  delete piles[j];delete owners[j];
@@ -915,21 +930,35 @@ function splitSugar(parent){
  fx.push({x:parent.x,y:parent.y-119,text:'分裂！',life:.85,color:'#ffe6b2'});
  effect(parent.x,parent.y-60,75,'#fff1cc');
 }
+function takeFinisher(slot){
+ const card=piles[slot];
+ if(isJoker(card)){
+  // Transfer the one physical Joker, without discarding or drawing a copy.
+  delete piles[slot];delete owners[slot];
+ }else retirePile(slot);
+ return card;
+}
+function placeReinforcement(slot,finisher){
+ const joker=isJoker(finisher);
+ const card=joker?finisher:reinforcementCard(finisher?.n);
+ replacePile(slot,card,joker?'自分の札':'敵の札');
+ return card;
+}
 function finishEnemy(e){
  en=en.filter(v=>v!==e);
- retirePile(e.slot);
- if(e.kind==='sugarlet'){
-  if(en.some(v=>v.group===e.group))return;
+ if(reinforcements.length && (e.kind!=='sugarlet'||!en.some(v=>v.group===e.group))){
+  respawn(e.group??e.slot,false,takeFinisher(e.slot));
+ }else{
+  retirePile(e.slot);
+  if(e.kind==='sugarlet'&&en.some(v=>v.group===e.group))return;
  }
- if(reinforcements.length)respawn(e.group??e.slot);
  // Tie both butterfly chances to battle progress, not elapsed time.
  if(rareIndex<2&&stageKills>=1+2*rareIndex&&!en.some(v=>v.rare))spawnRare();
  if(!en.length)beginTravel('boss',GAP);
 }
 function finishRare(){
- retirePile(2);
- if(rareIndex<2&&stageKills>=1+2*rareIndex)spawnRare();
- else if(!en.length)beginTravel('boss',GAP);
+ if(rareIndex<2&&stageKills>=1+2*rareIndex)spawnRare(takeFinisher(2));
+ else{retirePile(2);if(!en.length)beginTravel('boss',GAP)}
 }
 function sealedSlot(e){return e?.boss&&duel?.sealEnd>t&&duel.sealed===e.slot}
 function play(i,target=null,origin=null){if(sweep||paused||manualPaused||done||phase!=="live"||!hand[i]||!en.length)return;let a=hand[i],bound=tetherTarget(a);
@@ -1013,7 +1042,7 @@ function drawSpeeches(){for(let [key,n] of speeches){if(t>=n.until){speeches.del
  g.font=warning?'bold 16px system-ui, sans-serif':'bold 14px system-ui, sans-serif';
  let w=Math.min(painting?368:warning?304:n.rabbit?290:196,Math.max(75,(g.measureText(n.text)?.width||n.text.length*16)+24)),h=warning?38:31,cx=painting?761:n.rabbit?(bossMode?170:480):n.boss?(warning?771:758):n.rare?n.x+112:n.x+(n.x<W/2?-125:125),x=Math.max(8,Math.min(W-w-8,cx-w/2)),y=n.rabbit?(bossMode?104:67):n.boss?(warning?48:34):n.rare?33:Math.max(35,n.y-158),toward=n.rabbit?(bossMode?85:480):n.boss?480:n.x,edge=toward>x+w/2?x+w:x;g.shadowColor='#130e19aa';g.shadowBlur=6;g.fillStyle='#f5e4c5';g.strokeStyle='#776044';g.lineWidth=2;g.beginPath();g.roundRect(x,y,w,h,8);g.fill();g.stroke();g.shadowBlur=0;g.beginPath();if(n.rabbit){let px=bossMode?85:cx;g.moveTo(px-8,y+h);g.lineTo(px-4,y+h+15);g.lineTo(px+8,y+h)}else{g.moveTo(edge,y+13);g.lineTo(edge+(toward>x+w/2?16:-16),y+26);g.lineTo(edge,y+23)}g.closePath();g.fill();g.stroke();g.fillStyle='#442f30';g.textAlign='center';g.textBaseline='middle';g.fillText(n.text,x+w/2,y+h/2,w-16);
  g.restore()}}
-function respawn(slot,initial=false){let kind=initial?enemyKind(slot):reinforcements.shift(),a=draw(true);replacePile(slot,a,'敵の札');let hp=enemyMeta[kind]?.hp??(kind==='soldier'?2:kind==='guard'?3:3+stage);let e={slot,x:480+(slot-.5)*440,y:261,born:t+.7,spawnAt:t,hp,max:hp,kind,red:redCard(a),guardDir:kind==="guard"?(Math.random()<.5?1:-1):0,flash:0};initTimeline(e);en=en.filter(v=>v.slot!==slot);en.push(e);if((initial&&slot===0)||(!initial&&Math.random()<.19)){let lines={soldier:['前へ！','いざ勝負！','遅れるなよ！'],guard:['ここは通さん。','フフフ…'],teapot:['さあ、お茶会だ！','一杯いかが？'],mirror:['何が見える？','映してあげよう。'],rose:['ラララ…','咲き誇れ！'],flamingo:['さあ、試合だ！','狙いを定めて…'],dormouse:['イタズラ開始！','ボクを捕まえられる？'],sugar:['角砂糖はいかが？','甘いひととき！'],knight:['魔法の時間だ。','次の一手は呪文だ。'],shadow:['時間の香りだ。','ふふふ…']}[kind];say(e,pickLine(lines),1.4,0)}return e}
+function respawn(slot,initial=false,finisher){let kind=initial?enemyKind(slot):reinforcements.shift(),a=placeReinforcement(slot,finisher);let hp=enemyMeta[kind]?.hp??(kind==='soldier'?2:kind==='guard'?3:3+stage);let e={slot,x:480+(slot-.5)*440,y:261,born:t+.7,spawnAt:t,hp,max:hp,kind,red:redCard(a),guardDir:kind==="guard"?(Math.random()<.5?1:-1):0,flash:0};initTimeline(e);en=en.filter(v=>v.slot!==slot);en.push(e);if((initial&&slot===0)||(!initial&&Math.random()<.19)){let lines={soldier:['前へ！','いざ勝負！','遅れるなよ！'],guard:['ここは通さん。','フフフ…'],teapot:['さあ、お茶会だ！','一杯いかが？'],mirror:['何が見える？','映してあげよう。'],rose:['ラララ…','咲き誇れ！'],flamingo:['さあ、試合だ！','狙いを定めて…'],dormouse:['イタズラ開始！','ボクを捕まえられる？'],sugar:['角砂糖はいかが？','甘いひととき！'],knight:['魔法の時間だ。','次の一手は呪文だ。'],shadow:['時間の香りだ。','ふふふ…']}[kind];say(e,pickLine(lines),1.4,0)}return e}
 function enemyAbility(e){
  const skillInfo=skillsByKind[e.kind];
  if(!skillInfo||!targetable(e)||t<e.actAt)return;
@@ -1054,7 +1083,7 @@ function spillTea(e,count=1,card=null){
  }
  if(!e.boss)say(e,pickLine(['お茶でもどうぞ！','お手元に失礼！','もう一杯！','お茶の時間だ！']),1.5,2)
 }
-function encounter(){clearField();phase='live';phaseLeft=0;travelPlan=null;stageStart=t;rareIndex=0;stageKills=0;reinforcements=shuffle(enemyRoster[stage].slice()).slice(0,4);syncInterlude();wave++;roundDamage=0;slowLeft=0;stuck=0;for(let i=0;i<2;i++)respawn(i,true);notice='第'+(floorOf(stage)+1)+'面　'+stages[stage];noticeT=1.5;showPiles();renderHand()}function spawnRare(){if(rareIndex>=2)return;rareIndex++;let rare=floorOf(stage)<3?1:2;replacePile(2,draw(true),'敵の札');let e={slot:2,x:480,y:156,hp:1,max:1,rare,escape:t+7,tracked:true,born:t};initTimeline(e);rareSeen++;en.push(e);say(e,'つかまるかな？',1.2,1)}
+function encounter(){clearField();phase='live';phaseLeft=0;travelPlan=null;stageStart=t;rareIndex=0;stageKills=0;reinforcements=shuffle(enemyRoster[stage].slice()).slice(0,4);syncInterlude();wave++;roundDamage=0;slowLeft=0;stuck=0;for(let i=0;i<2;i++)respawn(i,true);notice='第'+(floorOf(stage)+1)+'面　'+stages[stage];noticeT=1.5;showPiles();renderHand()}function spawnRare(finisher){if(rareIndex>=2)return;rareIndex++;let rare=floorOf(stage)<3?1:2;placeReinforcement(2,finisher);let e={slot:2,x:480,y:156,hp:1,max:1,rare,escape:t+7,tracked:true,born:t};initTimeline(e);rareSeen++;en.push(e);say(e,'つかまるかな？',1.2,1)}
 function recordRareCatch(e){if(e.tracked)rareCaught++}
 function update(dt){if(manualPaused||phase==='ending')return;if(phase==='live')syncComboClock(performance.now());else comboSample=null;if(['entry','victory'].includes(phase)){frozenTick(dt);return}if(phase==='travel'){t+=dt;road+=dt*4;for(let a of hand)if(a.wetUntil>t-dt)a.wetUntil+=dt;travelPlan.left-=dt;if(travelPlan.left<=0)finishTravel();return}t+=dt;advanceSweep();penaltyGlow=Math.max(0,penaltyGlow-dt);timeGlow=Math.max(0,timeGlow-dt);displayTime+=(enemyClock-displayTime)*Math.min(1,dt*12);if(hand.some(a=>a.wetUntil&&a.wetUntil<=t)){for(let a of hand)if(a.wetUntil<=t)delete a.wetUntil;cancelDrag();renderHand()}noticeT-=dt;fx=fx.filter(f=>(f.life-=dt)>0);if(!en.length){if(travel<=0)travel=1.8;travel-=dt;road+=dt*4;if(travel<=0){travel=0;encounter()}return}en.forEach(e=>e.flash=Math.max(0,(e.flash||0)-dt));if(phase!=="live")return;slowLeft=Math.max(0,slowLeft-dt);if(!immune)enemyClock=Math.max(0,enemyClock-dt*(duel?.haste>t?2:1));
 if(bossMode&&enemyClock>0)bossTick();
