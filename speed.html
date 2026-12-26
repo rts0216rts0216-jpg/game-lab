@@ -803,8 +803,11 @@ function turnShield(e){e.guardFrom=e.guardDir;e.guardDir=-e.guardDir;e.guardAt=t
 function targetable(e){return e&&e.departAt===undefined&&(e.spawnAt===undefined||t-e.spawnAt>=.7)}function validAttack(a,e){let b=piles[e.slot];if(!targetable(e)||!a||!b||sealedSlot(e))return false;if(bossMode&&duel?.thorns.length){const bound=tetherTarget(a);if(bound!==null&&bound!==e.slot)return false;}if(e.proof)return a.n===b.n;let d=Math.abs(a.n-b.n);return Math.min(d,13-d)<=1}let phase="live",phaseLeft=0;let slowLeft=0;const BASE=30,CAP=30,RARE_TIME=5;const rank=n=>['','A','2','3','4','5','6','7','8','9','10','J','Q','K'][n];const match=(a,b)=>Math.abs(a.n-b.n)<=1||Math.abs(a.n-b.n)===12;const suits=['♠','♥','♣','♦'];function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}function pack(enemy=false){return shuffle(suits.filter(v=>("♥♦".includes(v))===enemy).flatMap(s=>Array.from({length:13},(_,i)=>({n:i+1,s}))))}function prepareDraw(a){if(a){delete a.wetUntil;delete a.tier}return a}function draw(enemy=false){let d=enemy?enemyDeck:deck;if(!d.length){d=shuffle(enemy?enemyDiscard:discard);if(enemy){enemyDeck=d;enemyDiscard=[]}else{deck=d;discard=[]}}if(!enemy&&piles&&Math.random()<.40){let ids=d.map((a,i)=>(en?.length?en.some(e=>validAttack(a,e)&&!guardBlocks(a,e)):piles.some(b=>b&&match(a,b)))?i:-1).filter(i=>i>=0);if(ids.length){let a=d.splice(ids[Math.random()*ids.length|0],1)[0];return prepareDraw(a,enemy)}}return prepareDraw(d.pop(),enemy)}function choosePile(i){selected=i;showPiles();renderHand()}function face(a){return `<span style="color:${'♥♦'.includes(a.s)?'#a52e3d':'#242a30'}">${rank(a.n)} ${a.s}</span>`}function showPiles(){for(let j=0;j<2;j++){let el=$('#pile'+j);el.innerHTML=face(piles[j])+`<small>${owners[j]}</small>`;el.classList.toggle('chosen',selected===j)}$('#speedinfo').innerHTML='敵の手札 '+enemyHand.map(a=>rank(a.n)+a.s).join('　')+'<br>共有場札'}function renderHand(){let h=$('#hand');h.style.setProperty('--exchange-out',(sweep?.outDuration||.12)+'s');h.style.setProperty('--exchange-in',(sweep?.inDuration||.12)+'s');$('#hand').style.gridTemplateColumns=`repeat(${hand.length},1fr)`;$('#hand').innerHTML=hand.map((a,i)=>`<button class="card ${tetherTarget(a)!==null?'tethered':''} ${isWet(a)?'wet':''} ${sweep&&sweep.cards.has(a)&&exchangeable(a)?'sweep-'+sweep.phase:''}" data-index="${i}" aria-label="${tetherLabel(a)}${isWet(a)?'濡れたカード':rank(a.n)+' '+a.s}" style="color:${isWet(a)?'#e8bd8c':'♥♦'.includes(a.s)?'#a52e3d':'#242a30'}">${isWet(a)?'<span class="wet-mask" aria-hidden="true"></span>':`<span class="key">${i+1}</span><span class="corner">${rank(a.n)}<br>${a.s}</span><span class="pip"><strong>${rank(a.n)}</strong><span>${a.s}</span></span><span class="corner bottom">${rank(a.n)}<br>${a.s}</span>`}<span class="flip-back" aria-hidden="true"></span></button>`).join('');syncThornHand()}function reset(){immune=false;clearStones();
  runStats={played:0,bosses:0,mistakes:0};
  $('#resultStats').replaceChildren();
- stage=pickLine(floors[0]);routeHistory=[stage];travelPlan=null;ending=null;rareIndex=rareSeen=rareCaught=rareMissed=0;manualPaused=false;rareFarewell=null;rabbitMistakes=0;speeches.clear();cancelSweep();document.querySelectorAll('.teaDrop').forEach(x=>x.remove());penaltyGlow=0;stageStart=0;stageKills=0;bossMode=false;reinforcements=[];duel=null;timeGlow=0;displayTime=30;phase="live";phaseLeft=0;cancelDrag();document.querySelectorAll('.flight').forEach(x=>x.remove());p={hp:100};en=[];fx=[];deck=pack();enemyDeck=pack(true);discard=[];enemyDiscard=[];level=1;xp=0;piles=null;hand=Array.from({length:4},()=>draw());enemyHand=Array.from({length:4},()=>draw(true));piles=[draw(),draw(true),draw(true)];owners=['自分の場札','敵の場札','敵の場札'];selected=0;enemyClock=BASE;slowLeft=0;roundDamage=0;roundNo=1;stuck=0;best=0;gearPhase=0;setCombo(0);step=5;treasures=new Set();t=kills=wave=road=0;travel=1.5;paused=done=false;syncInterlude();syncPause();notice='トランプ王国へ';noticeT=3;$('#overlay').style.display='none';showPiles();renderHand()}function effect(x,y,r,color){fx.push({x,y,r,color,life:.32})}const COMBO_WINDOW=3.6;
-let comboTime=0,gearPhase=0;
+ stage=pickLine(floors[0]);routeHistory=[stage];travelPlan=null;ending=null;rareIndex=rareSeen=rareCaught=rareMissed=0;manualPaused=false;rareFarewell=null;rabbitMistakes=0;speeches.clear();cancelSweep();document.querySelectorAll('.teaDrop').forEach(x=>x.remove());penaltyGlow=0;stageStart=0;stageKills=0;bossMode=false;reinforcements=[];duel=null;timeGlow=0;displayTime=30;phase="live";phaseLeft=0;cancelDrag();document.querySelectorAll('.flight').forEach(x=>x.remove());p={hp:100};en=[];fx=[];deck=pack();enemyDeck=pack(true);discard=[];enemyDiscard=[];level=1;xp=0;piles=null;hand=Array.from({length:4},()=>draw());enemyHand=Array.from({length:4},()=>draw(true));piles=[draw(),draw(true),draw(true)];owners=['自分の場札','敵の場札','敵の場札'];selected=0;enemyClock=BASE;slowLeft=0;roundDamage=0;roundNo=1;stuck=0;best=0;gearPhase=0;setCombo(0);step=5;treasures=new Set();t=kills=wave=road=0;travel=1.5;paused=done=false;syncInterlude();syncPause();notice='トランプ王国へ';noticeT=3;$('#overlay').style.display='none';showPiles();renderHand()}function effect(x,y,r,color){fx.push({x,y,r,color,life:.32})}const COMBO_WINDOW=3.6, COMBO_DECAY=.82;
+let comboTime=0,comboWindow=0,gearPhase=0,comboSample=null;
+function comboDuration(count){
+ return count>0?COMBO_WINDOW*COMBO_DECAY**(count-1):0;
+}
 const limitGearMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 function tickCombo(dt){
  if(!combo)return;
@@ -813,16 +816,22 @@ function tickCombo(dt){
  comboTime=Math.max(0,comboTime-elapsed);
  if(!comboTime)setCombo(0);
 }
+// Sample between frames too, so a late input cannot extend an expired combo.
+function syncComboClock(now){
+ if(comboSample!==null)tickCombo(Math.max(0,now-comboSample)/1000);
+ comboSample=now;
+}
 function registerPlay(){
+ syncComboClock(performance.now());
  runStats.played++;
  setCombo(combo+1);
  extendTime(combo);
  
 }
 function setCombo(count){
- // Start a fixed window only on the first successful play.
- if(!count)comboTime=0;
- else if(!combo)comboTime=COMBO_WINDOW;
+ comboWindow=comboDuration(count);
+ comboTime=comboWindow;
+ if(!count)comboSample=null;
  combo=count;best=Math.max(best,count);
  const number=$('#comboValue');
  number.textContent=String(count);
@@ -928,7 +937,7 @@ function modal(title,desc,choices){cancelSweep();renderHand();cancelDrag();pause
 }
 function drawRareFarewell(){let f=rareFarewell;if(!f)return;if(t>=f.until){rareFarewell=null;return}let u=Math.min(1,(t-f.at)/3),rise=Math.max(0,(u-.6)/.4),x=f.x+24*Math.sin(u*2.5)+rise*34,y=f.y-97-22*u-40*rise,alpha=Math.min(1,(1-u)*5);g.save();g.globalAlpha=alpha;let w=130*(1-.35*rise),h=98*(1-.35*rise),flutter=.86+.14*Math.sin(t*24);sprite(f.rare===1?'butterfly.svg':'horsefly.svg',x-w*flutter/2,y,w*flutter,h);g.strokeStyle='#e6c47c';g.fillStyle='#ffe2a1';for(let i=0;i<6;i++){let a=t*2+i*1.7,px=x+Math.cos(a)*(33+i*3),py=y+h*.5+Math.sin(a)*(20+i*2);g.beginPath();g.arc(px,py,1.5+Math.sin(t*9+i)**2,0,Math.PI*2);g.fill()}g.font='bold 14px system-ui,sans-serif';let bw=Math.min(276,Math.max(150,(g.measureText(f.text)?.width||f.text.length*14)+22)),bx=Math.min(W-bw-8,x+62),by=Math.max(12,y+10);g.shadowColor='#241326aa';g.shadowBlur=6;g.fillStyle='#fff0c8';g.strokeStyle='#bb8d47';g.lineWidth=2;g.beginPath();g.roundRect(bx,by,bw,33,9);g.fill();g.stroke();g.shadowBlur=0;g.beginPath();g.moveTo(bx,by+13);g.lineTo(bx-17,by+24);g.lineTo(bx,by+25);g.closePath();g.fill();g.stroke();g.fillStyle='#503624';g.textAlign='center';g.textBaseline='middle';g.fillText(f.text,bx+bw/2,by+16.5,bw-16);g.restore()}
 function syncPause(){let b=$('#pauseGame');$('#pauseLayer').hidden=!manualPaused;document.querySelector('main').classList.toggle('manual-paused',manualPaused);b.textContent=manualPaused?'▶':'Ⅱ';b.setAttribute?.('aria-pressed',String(manualPaused));b.setAttribute?.('aria-label',manualPaused?'再開':'一時停止');b.disabled=paused||done;$('#debugBoss').disabled=paused||done||manualPaused;syncImmunity()}
-function togglePause(){if(paused||done)return;cancelDrag();keys={};manualPaused=!manualPaused;syncPause();if(manualPaused)$('#resumeGame').focus?.();else $('#pauseGame').focus?.()}
+function togglePause(){if(paused||done)return;cancelDrag();keys={};manualPaused=!manualPaused;comboSample=null;syncPause();if(manualPaused)$('#resumeGame').focus?.();else $('#pauseGame').focus?.()}
 function syncInterlude(){document.querySelector('main').classList.toggle('interlude',phase!=='live')}
 function nextStage(){
  const next=floorOf(stage)+1;
@@ -1042,7 +1051,7 @@ function spillTea(e,count=1,card=null){
 }
 function encounter(){phase='live';phaseLeft=0;travelPlan=null;stageStart=t;rareIndex=0;stageKills=0;reinforcements=shuffle(enemyRoster[stage].slice()).slice(0,4);syncInterlude();wave++;roundDamage=0;slowLeft=0;stuck=0;for(let i=0;i<2;i++)respawn(i,true);notice='第'+(floorOf(stage)+1)+'面　'+stages[stage];noticeT=1.5;showPiles();renderHand()}function spawnRare(){if(rareIndex>=2)return;rareIndex++;let rare=floorOf(stage)<3?1:2;replacePile(2,draw(true),'敵の札');let e={slot:2,x:480,y:156,hp:1,max:1,rare,escape:t+7,tracked:true,born:t};initTimeline(e);rareSeen++;en.push(e);say(e,'つかまるかな？',1.2,1)}
 function recordRareCatch(e){if(e.tracked)rareCaught++}
-function update(dt){if(manualPaused||phase==='ending')return;if(phase==='live')tickCombo(dt);if(['entry','victory'].includes(phase)){frozenTick(dt);return}if(phase==='travel'){t+=dt;road+=dt*4;for(let a of hand)if(a.wetUntil>t-dt)a.wetUntil+=dt;travelPlan.left-=dt;if(travelPlan.left<=0)finishTravel();return}t+=dt;advanceSweep();penaltyGlow=Math.max(0,penaltyGlow-dt);timeGlow=Math.max(0,timeGlow-dt);displayTime+=(enemyClock-displayTime)*Math.min(1,dt*12);if(hand.some(a=>a.wetUntil&&a.wetUntil<=t)){for(let a of hand)if(a.wetUntil<=t)delete a.wetUntil;cancelDrag();renderHand()}noticeT-=dt;fx=fx.filter(f=>(f.life-=dt)>0);if(!en.length){if(travel<=0)travel=1.8;travel-=dt;road+=dt*4;if(travel<=0){travel=0;encounter()}return}en.forEach(e=>e.flash=Math.max(0,(e.flash||0)-dt));if(phase!=="live"){advancePhase(dt);return}let slowed=Math.min(dt,slowLeft);slowLeft=Math.max(0,slowLeft-dt);if(!immune)enemyClock=Math.max(0,enemyClock-dt*((1+Math.min(1.5,t/180))*(duel?.haste>t?2:1)));
+function update(dt){if(manualPaused||phase==='ending')return;if(phase==='live')syncComboClock(performance.now());else comboSample=null;if(['entry','victory'].includes(phase)){frozenTick(dt);return}if(phase==='travel'){t+=dt;road+=dt*4;for(let a of hand)if(a.wetUntil>t-dt)a.wetUntil+=dt;travelPlan.left-=dt;if(travelPlan.left<=0)finishTravel();return}t+=dt;advanceSweep();penaltyGlow=Math.max(0,penaltyGlow-dt);timeGlow=Math.max(0,timeGlow-dt);displayTime+=(enemyClock-displayTime)*Math.min(1,dt*12);if(hand.some(a=>a.wetUntil&&a.wetUntil<=t)){for(let a of hand)if(a.wetUntil<=t)delete a.wetUntil;cancelDrag();renderHand()}noticeT-=dt;fx=fx.filter(f=>(f.life-=dt)>0);if(!en.length){if(travel<=0)travel=1.8;travel-=dt;road+=dt*4;if(travel<=0){travel=0;encounter()}return}en.forEach(e=>e.flash=Math.max(0,(e.flash||0)-dt));if(phase!=="live"){advancePhase(dt);return}let slowed=Math.min(dt,slowLeft);slowLeft=Math.max(0,slowLeft-dt);if(!immune)enemyClock=Math.max(0,enemyClock-dt*((1+Math.min(1.5,t/180))*(duel?.haste>t?2:1)));
 if(bossMode&&enemyClock>0)bossTick();
 const escaped=en.find(e=>e.rare&&t>=e.escape);
 if(escaped){
@@ -1131,7 +1140,7 @@ function wheel(x,y,n,rotation,isOuter){
   circle(r-4.2,null,'#714121',.8);
   g.restore();
 }
- const turn=-gearPhase*tau, remaining=clamp01(comboTime/COMBO_WINDOW), count=combo;
+ const turn=-gearPhase*tau, remaining=comboWindow>0?clamp01(comboTime/comboWindow):0, count=combo;
   wheel(480,317,base,angle+turn/base,true);
   wheel(cx,cy,small,angle+Math.PI+(Math.PI-turn)/small,false);
   g.save();g.translate(cx,cy);
@@ -1276,7 +1285,7 @@ function aimSlot(x){if(flyingStone()&&Math.abs(x-480)<=68)return STONE_SLOT;let 
  let len=dy?Math.max(0,(ty-oy)/dy)*Math.hypot(dx,dy):0;Object.assign(line.style,{left:ox+'px',top:oy+'px',width:len+'px',transform:'rotate('+Math.atan2(dy,dx)+'rad)'})}drag.ghost.style.left=(ev.clientX-drag.w/2)+'px';drag.ghost.style.top=(ev.clientY-drag.h/2)+'px';}
 $('#hand').addEventListener('pointerdown',ev=>{let el=ev.target.closest('.card');if(!el||drag||sweep||paused||manualPaused||done||phase!=='live'||!en.length||ev.button!==0)return;ev.preventDefault();let r=el.getBoundingClientRect(),ghost=el.cloneNode(true);ghost.classList.add('drag-ghost');ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';document.body.append(ghost);drag={id:ev.pointerId,i:+el.dataset.index,card:hand[+el.dataset.index],el,ghost,w:r.width,h:r.height,side:selected,attack:false,cx:r.left+r.width/2,cy:r.top+r.height/2,startY:ev.clientY,startX:ev.clientX,exchange:false};el.classList.add('drag-source');el.setPointerCapture(ev.pointerId);moveDrag(ev);});
 addEventListener('pointermove',moveDrag);addEventListener('pointerup',ev=>{if(!drag||ev.pointerId!==drag.id)return;moveDrag(ev);let {i,card,side,ghost,startY,startX,attack,exchange}=drag,r=ghost.getBoundingClientRect(),dx=ev.clientX-startX,dy=ev.clientY-startY;cancelDrag();if(hand[i]!==card)return;if(Math.hypot(dx,dy)<12){redraw();return}if(attack){play(i,side,r);return}if(exchange)beginExchange(Math.sign(dx));});addEventListener('pointercancel',cancelDrag);addEventListener('blur',cancelDrag);
-reset();if(typeof location!=='undefined'&&new URLSearchParams(location.search).has('enemyTest')){stage=Math.max(0,Math.min(2,(Number(new URLSearchParams(location.search).get('enemyTest'))||1)-1));routeHistory=[stage];stageStart=t;en=[];encounter();for(let e of en){e.kind=[['rose','flamingo'],['dormouse','sugar'],['knight','shadow']][stage][e.slot];e.hp=e.max=enemyMeta[e.kind].hp;initTimeline(e)}speeches.clear()}if(typeof location!=='undefined'&&new URLSearchParams(location.search).has('teaTest')){stage=1;routeHistory=[stage];stageStart=t;en=[];encounter();spillTea(en.find(e=>e.kind==='teapot'))}function loop(now){let dt=Math.min(.05,(now-(last||now))/1000);last=now;if(!paused&&!manualPaused&&!done)update(dt);if(!manualPaused)render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+reset();if(typeof location!=='undefined'&&new URLSearchParams(location.search).has('enemyTest')){stage=Math.max(0,Math.min(2,(Number(new URLSearchParams(location.search).get('enemyTest'))||1)-1));routeHistory=[stage];stageStart=t;en=[];encounter();for(let e of en){e.kind=[['rose','flamingo'],['dormouse','sugar'],['knight','shadow']][stage][e.slot];e.hp=e.max=enemyMeta[e.kind].hp;initTimeline(e)}speeches.clear()}if(typeof location!=='undefined'&&new URLSearchParams(location.search).has('teaTest')){stage=1;routeHistory=[stage];stageStart=t;en=[];encounter();spillTea(en.find(e=>e.kind==='teapot'))}function loop(now){let dt=Math.min(.05,(now-(last||now))/1000);last=now;if(!paused&&!manualPaused&&!done)update(dt);else comboSample=null;if(!manualPaused)render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
 function drawBossHearts(e){
  g.save();
  const step=Math.min(22,380/e.max);
