@@ -94,7 +94,7 @@ main>header:nth-of-type(3){left:max(1.5%,env(safe-area-inset-left));bottom:max(2
   <dl id="resultStats"></dl>
   <div id="choices"></div>
  </div>
-</div></div><header><span id="health" role="status" aria-label="プレイヤーのHP"></span><span id="msg"></span></header><div id="hp"><div id="bar"></div></div><div id="piles" style="display:none"><span id="speedinfo">共有場札</span><button class="pile" id="pile0" onclick="choosePile(0)"></button><button class="pile" id="pile1" onclick="choosePile(1)"></button><small>数字 ±1（K↔A）<br>左右選択：Q / E</small></div><div id="cast"><div id="castLabel"></div><div id="castTrack"><div id="castFill"></div></div></div><div id="perk" style="text-align:center;color:#f3d78d"></div><div id="hand"></div><div id="redraw" class="redraw-zone">↑ ⚔　　↔ 🂠🂠　　×2 🂠</div><button id="debugImmune" type="button" aria-pressed="false" aria-label="無敵モード" title="デバッグ：HPと時計の減少を止める" onclick="toggleImmunity()">無敵 OFF</button><button id="debugBoss" onclick="debugAdvance()" title="デバッグ：次の戦闘へ">BOSS ▶</button><button id="pauseGame" type="button" onclick="togglePause()" aria-label="一時停止" aria-pressed="false" title="一時停止（Esc / P）">Ⅱ</button><div id="pauseLayer" hidden><div class="pausePanel"><h2>PAUSE</h2><button type="button" id="resumeGame" onclick="togglePause()">再開 ▶</button></div></div></main><script>const CAP=5,MAX_HP=10,RARE_TIME=5;
+</div></div><header><span id="health" role="status" aria-label="プレイヤーのHP"></span><span id="msg"></span></header><div id="hp"><div id="bar"></div></div><div id="piles" style="display:none"><span id="speedinfo">共有場札</span><button class="pile" id="pile0" onclick="choosePile(0)"></button><button class="pile" id="pile1" onclick="choosePile(1)"></button><small>数字 ±1（K↔A）<br>左右選択：Q / E</small></div><div id="cast"><div id="castLabel"></div><div id="castTrack"><div id="castFill"></div></div></div><div id="perk" style="text-align:center;color:#f3d78d"></div><div id="hand"></div><div id="redraw" class="redraw-zone">↑ ⚔　　↔ 🂠🂠　　×2 🂠</div><button id="debugImmune" type="button" aria-pressed="false" aria-label="無敵モード" title="デバッグ：HPダメージのみ無効（時計は進む）" onclick="toggleImmunity()">無敵 OFF</button><button id="debugBoss" onclick="debugAdvance()" title="デバッグ：次の戦闘へ">BOSS ▶</button><button id="pauseGame" type="button" onclick="togglePause()" aria-label="一時停止" aria-pressed="false" title="一時停止（Esc / P）">Ⅱ</button><div id="pauseLayer" hidden><div class="pausePanel"><h2>PAUSE</h2><button type="button" id="resumeGame" onclick="togglePause()">再開 ▶</button></div></div></main><script>const CAP=5,MAX_HP=10,RARE_TIME=5;
 const GAP=.85, ENTRY=1.25, FINISH=2.15;
 const FIRST_GRACE=1.5, WARNING=.9, MOUSE_WARNING=.45, ATTACK_LOSS=1;
 const bossMoves=[
@@ -178,7 +178,7 @@ function advanceStones(b){
 function interceptStone(i,stone,origin){
  const a=hand[i],pos=stonePosition(stone);
  if(!match(a,stone.card)){
-  runStats.mistakes++;setCombo(0);rabbitMistake();timePenalty(2);buzz();
+  runStats.mistakes++;rabbitMistake();timePenalty(2);buzz();
   fx.push({x:pos.x,y:pos.y-51,text:lossLabel(2,'秒'),critical:true,life:.8,color:'#ff626d'});
   if(sweep)return;
   const el=$('#hand').children[i];el.classList.remove('invalid');void el.offsetWidth;el.classList.add('invalid');
@@ -834,8 +834,7 @@ function syncImmunity(){
 function toggleImmunity(){
  if(paused||done||manualPaused)return;
  immune=!immune;
- penaltyGlow=0;displayTime=handClock;
- if(immune)fx=fx.filter(f=>!String(f.text??'').includes('−'));
+ if(immune)fx=fx.filter(f=>!String(f.text??'').endsWith(' HP'));
  syncImmunity();
 }
 function renderHealth(){
@@ -845,14 +844,14 @@ function renderHealth(){
  hud.dataset.low=String(p.hp<=3);
  hud.setAttribute?.('aria-label','プレイヤーのHP '+p.hp+' / '+MAX_HP);
 }
-function lossLabel(n,unit=' HP'){return immune?'無効':'−'+n+unit}
+function lossLabel(n,unit=' HP'){return immune&&unit===' HP'?'無効':'−'+n+unit}
 function damagePlayer(n){
  if(immune||done)return;
  p.hp=Math.max(0,p.hp-n);renderHealth();
  if(!p.hp)showEnding(null);
 }
 function timePenalty(n){
- if(immune||done)return;
+ if(done)return;
  handClock=Math.max(0,handClock-n);penaltyGlow=.65;
  if(!handClock)expireClock();
 }
@@ -923,7 +922,7 @@ const stone=flyingStone();
 if(j<0&&chosen?.proof){
  duel.refused={at:t};animateCard(i,2,origin,true);effect(480,190,48,'#ffe2a7');return;
 }
-if(j<0){if(bound!==null)animateCard(i,bound,origin,true);if(target===null||en.some(e=>e.slot===target&&targetable(e))){runStats.mistakes++;setCombo(0);rabbitMistake();timePenalty(2);let e=en.find(e=>e.slot===target);fx.push({x:e?.x||480,y:(e?.y||245)-65,text:lossLabel(2,'秒'),critical:true,life:.8,color:"#ff626d"})}notice='ブブー！ 数字が合わない';noticeT=.6;if(sweep)return;let el=$('#hand').children[i];el.classList.remove('invalid');void el.offsetWidth;el.classList.add('invalid');buzz();return}let enemy=en.find(e=>e.slot===j);if(enemy.proof){submitEvidence(i,origin);return}if(guardBlocks(a,enemy)){blockGuard(i,enemy,origin);return}animateCard(i,j,origin);if(bound!==null)duel.thorns=duel.thorns.filter(link=>link.card!==a);replacePile(j,a,'自分の札');if(enemy.kind==='guard')turnShield(enemy);hand[i]=draw();
+if(j<0){if(bound!==null)animateCard(i,bound,origin,true);if(target===null||en.some(e=>e.slot===target&&targetable(e))){runStats.mistakes++;rabbitMistake();timePenalty(2);let e=en.find(e=>e.slot===target);fx.push({x:e?.x||480,y:(e?.y||245)-65,text:lossLabel(2,'秒'),critical:true,life:.8,color:"#ff626d"})}notice='ブブー！ 数字が合わない';noticeT=.6;if(sweep)return;let el=$('#hand').children[i];el.classList.remove('invalid');void el.offsetWidth;el.classList.add('invalid');buzz();return}let enemy=en.find(e=>e.slot===j);if(enemy.proof){submitEvidence(i,origin);return}if(guardBlocks(a,enemy)){blockGuard(i,enemy,origin);return}animateCard(i,j,origin);if(bound!==null)duel.thorns=duel.thorns.filter(link=>link.card!==a);replacePile(j,a,'自分の札');if(enemy.kind==='guard')turnShield(enemy);hand[i]=draw();
 if(enemy.boss&&duel?.current?.slot===j){
  duel.current=null;
  effect(enemy.x,enemy.y-25,75,'#b6fbff');
@@ -1063,13 +1062,14 @@ function update(dt){
   return;
  }
  t+=dt;
- const exchanging=!!sweep;
- advanceSweep();
- penaltyGlow=Math.max(0,penaltyGlow-dt);timeGlow=Math.max(0,timeGlow-dt);displayTime+=(handClock-displayTime)*Math.min(1,dt*12);if(hand.some(a=>a.wetUntil&&a.wetUntil<=t)){for(let a of hand)if(a.wetUntil<=t)delete a.wetUntil;cancelDrag();renderHand()}noticeT-=dt;fx=fx.filter(f=>(f.life-=dt)>0);if(!en.length){if(travel<=0)travel=1.8;travel-=dt;road+=dt*4;if(travel<=0){travel=0;encounter()}return}en.forEach(e=>e.flash=Math.max(0,(e.flash||0)-dt));// The hand clock stops during flips, but enemy actions continue.
-if(!immune&&!exchanging){
+ const activeSweep=sweep;
+ penaltyGlow=Math.max(0,penaltyGlow-dt);timeGlow=Math.max(0,timeGlow-dt);displayTime+=(handClock-displayTime)*Math.min(1,dt*12);if(hand.some(a=>a.wetUntil&&a.wetUntil<=t)){for(let a of hand)if(a.wetUntil<=t)delete a.wetUntil;cancelDrag();renderHand()}noticeT-=dt;fx=fx.filter(f=>(f.life-=dt)>0);if(!en.length){if(travel<=0)travel=1.8;travel-=dt;road+=dt*4;if(travel<=0){travel=0;encounter()}return}en.forEach(e=>e.flash=Math.max(0,(e.flash||0)-dt));
+// Manual redraws use the remaining time. An expired clock waits for the flip to finish.
+if(handClock>0){
  handClock=Math.max(0,handClock-dt*(duel?.haste>t?2:1));
- if(handClock<1e-8)expireClock();
 }
+if(handClock<1e-8)expireClock();
+if(activeSweep)advanceSweep();
 if(bossMode)bossTick();
 if(done||phase!=='live')return;
 const escaped=en.find(e=>e.rare&&t>=e.escape);
@@ -1249,6 +1249,7 @@ function cancelSweep(){sweep=null;for(let el of $('#hand').children)el.classList
 function exchangeDuration(n){return .13+.075*(Math.max(1,n)-1)}
 function expireClock(){
  handClock=displayTime=0;
+ if(combo)setCombo(0);
  // If every card is locked, retry on the next live tick without blocking play.
  beginExchange();
 }
@@ -1256,7 +1257,6 @@ function beginExchange(dir=1){
  if(sweep||paused||manualPaused||done||phase!=='live'||!en.length)return;
  const cards=new Set(hand.filter(exchangeable));
  if(!cards.size)return;
- setCombo(0);
  cancelDrag();
  const duration=exchangeDuration(cards.size);
  sweep={dir:dir<0?-1:1,phase:'out',cards,outDuration:duration,inDuration:duration,until:t+duration};
@@ -1270,8 +1270,10 @@ function advanceSweep(){
   sweep={...sweep,phase:'in',cards:new Set(ids.map(i=>hand[i])),until:sweep.until+sweep.inDuration};
  }else{
   cancelSweep();
-  handClock=displayTime=CAP;
-  timeGlow=.5;penaltyGlow=0;
+  if(!handClock){
+   handClock=displayTime=CAP;
+   timeGlow=.5;penaltyGlow=0;
+  }
  }
  renderHand();
 }
