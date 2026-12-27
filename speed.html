@@ -790,7 +790,7 @@ const match=(a,b)=>{
 };
 const suits=['♠','♥','♣','♦'];function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}function pack(enemy=false){
  const cards=suits.filter(s=>'♥♦'.includes(s)===enemy).flatMap(s=>Array.from({length:13},(_,i)=>({n:i+1,s})));
- if(!enemy)cards.push({n:0,s:'★'});
+ if(!enemy)cards.push({n:0,s:'★'},{n:0,s:'★'});
  return shuffle(cards);
 }
 function refillDeck(enemy=false){
@@ -933,7 +933,7 @@ function splitSugar(parent){
 function takeFinisher(slot){
  const card=piles[slot];
  if(isJoker(card)){
-  // Transfer the one physical Joker, without discarding or drawing a copy.
+  // Transfer this physical Joker, without discarding or drawing a copy.
   delete piles[slot];delete owners[slot];
  }else retirePile(slot);
  return card;
